@@ -29,12 +29,22 @@ jobs:
         run: |
           scp -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no -r ./app/* $EC2_USER@$EC2_HOST:/tmp/
 
-      - name: Move Files into NGINX Web Root
+      - name: Install NGINX and Deploy App
         run: |
-          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no $EC2_USER@$EC2_HOST << EOF
+          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no $EC2_USER@$EC2_HOST << 'EOF'
+            # Install NGINX if not installed
+            if ! command -v nginx > /dev/null; then
+              echo "Installing NGINX..."
+              sudo apt update
+              sudo apt install -y nginx
+            fi
+
+            # Move app file and restart NGINX
             sudo mv /tmp/index.html /var/www/html/index.html
             sudo systemctl restart nginx
+            sudo systemctl enable nginx
           EOF
+
 
   test:
     name: Test Web Server
