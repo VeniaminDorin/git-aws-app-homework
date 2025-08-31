@@ -1,0 +1,47 @@
+name: Deploy App to EC2
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  EC2_HOST: ${{ secrets.EC2_HOST }}
+  EC2_USER: ${{ secrets.EC2_USER }}
+
+jobs:
+  deploy:
+    name: Deploy Web App
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup SSH Key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H $EC2_HOST >> ~/.ssh/known_hosts
+
+      - name: Upload App Files
+        run: |
+          scp -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no -r ./app/* $EC2_USER@$EC2_HOST:/tmp/
+
+      - name: Move Files into NGINX Web Root
+        run: |
+          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no $EC2_USER@$EC2_HOST << EOF
+            sudo mv /tmp/index.html /var/www/html/index.html
+            sudo systemctl restart nginx
+          EOF
+
+  test:
+    name: Test Web Server
+    needs: deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify Web Page is Live
+        run: |
+          curl -f http://$EC2_HOST || exit 1
